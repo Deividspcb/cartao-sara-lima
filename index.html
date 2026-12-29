@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3a2a1d">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Sara Lima">
+<script>
+// No iPhone o ícone tem que guardar o endereço do cartão (?c=...), por isso lá não vai o manifesto.
+if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
+  document.write('<link rel="manifest" href="cartao.webmanifest">');
+var convite = null;
+addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); convite = e; if (window.botaoSalvar) botaoSalvar(); });
+addEventListener('appinstalled', function () { convite = null; if (window.botaoSalvar) botaoSalvar(true); });
+</script>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Cartão fidelidade</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Jost:wght@400;500&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main>
+  <header class="topo">
+    <h1><img id="logo" width="280" height="244" alt=""></h1>
+    <p id="regra" hidden></p>
+  </header>
+
+  <section id="cadastro" class="papel" data-tela hidden>
+    <p class="aviso" id="convidada" hidden>Você veio por um convite. Quando fizer sua primeira sessão, quem convidou ganha 1 selo.</p>
+    <form id="form">
+      <label>Seu nome <input id="nome" autocomplete="name" maxlength="60" required></label>
+      <label>WhatsApp com DDD <input id="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="35 99999-9999" required></label>
+      <label class="concordo"><input id="aceito" type="checkbox" required>
+        <span>Li as regras abaixo e concordo em guardar meu nome e WhatsApp para usar o cartão. Posso pedir para apagar quando quiser.</span></label>
+      <button id="criar">Criar meu cartão</button>
+      <p class="erro" id="erroCadastro" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="carregando" class="papel" data-tela><p>Abrindo seu cartão…</p></section>
+
+  <section id="falha" class="papel" data-tela hidden>
+    <h2>Não consegui abrir o cartão</h2>
+    <p class="nota" id="textoFalha"></p>
+    <button id="tentar" style="margin-top:16px">Tentar de novo</button>
+  </section>
+
+  <div id="cartao" data-tela hidden>
+    <section class="escuro">
+      <h2 id="ola"></h2>
+      <p id="status"></p>
+      <div class="selos" id="selos"></div>
+    </section>
+    <section class="papel pilha" id="salvar">
+      <h2>Salve no seu celular</h2>
+      <p class="aviso" id="abrirFora" hidden>Você está dentro do Instagram ou Facebook. Toque nos três pontinhos e escolha abrir no navegador. Depois salve o cartão.</p>
+      <p id="textoSalvar">Assim ele fica como um aplicativo, com os selos sempre em dia.</p>
+      <button id="adicionar" hidden>Adicionar à tela inicial</button>
+      <ol class="passos" id="passos"></ol>
+    </section>
+    <section class="papel">
+      <canvas class="qr" id="qr" role="img" aria-label="QR Code do seu cartão"></canvas>
+      <p class="codigo" id="codigo"></p>
+    </section>
+    <section class="papel pilha">
+      <h2>Convide e ganhe</h2>
+      <p>Mande seu link para uma amiga. Quando ela fizer a primeira sessão, você ganha 1 selo.</p>
+      <p class="nota" id="convidadas" hidden></p>
+      <a class="botao" id="convidar" target="_blank" rel="noopener noreferrer">Convidar por WhatsApp</a>
+      <button class="claro" id="copiar">Copiar meu link</button>
+    </section>
+  </div>
+    <details class="papel regras" id="regras">
+      <summary>Regras do cartão</summary>
+      <ol>
+        <li>Cada sessão feita vale 1 selo, em qualquer tratamento.</li>
+        <li>Com <span data-meta></span> selos, você ganha <span data-premio></span>. O tratamento é combinado com a Sara no agendamento.</li>
+        <li>A sessão grátis não gera selo e não pode ser trocada por dinheiro.</li>
+        <li>Convide pelo seu link. Quando a pessoa se cadastrar por ele e fizer a primeira sessão, você ganha 1 selo.</li>
+        <li>Cada pessoa convidada vale 1 selo, uma única vez. Quem já tem cartão não conta como convite.</li>
+        <li>Os selos são colocados pela Sara depois da sessão. Os que sobrarem ficam para o próximo cartão.</li>
+        <li>Se as regras mudarem, avisaremos antes, e os selos que você já tem continuam valendo.</li>
+      </ol>
+    </details>
+</main>
+
+<script src="config.js"></script>
+<script src="base.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
+var ua = navigator.userAgent;
+var iphone = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+var id = INICIO.c || pegar('fidelidade_id');
+
+document.title = 'Cartão fidelidade ' + CONFIG.nome;
+$('logo').alt = CONFIG.nome;
+$('logo').src = CONFIG.logo;
+$('regra').textContent = 'Cada sessão vale 1 selo. Com ' + CONFIG.meta + ' selos, você ganha ' + CONFIG.premio + '.';
+
+function abrir(c) {
+  id = c.id;
+  guardar('fidelidade_id', id);
+  lembrarEndereco(id);
+  var falta = c.meta - c.selos, sobra = -falta;
+  $('ola').textContent = 'Oi, ' + c.nome + '!';
+  $('status').textContent = falta <= 0 ? 'Você ganhou ' + c.premio + '! Combine com a Sara.' +
+      (sobra > 0 ? ' E já tem ' + sobra + (sobra === 1 ? ' selo' : ' selos') + ' para o próximo cartão.' : '')
+    : falta === 1 ? 'Falta só 1 selo para ganhar ' + c.premio + '.'
+    : 'Faltam ' + falta + ' selos para ganhar ' + c.premio + '.';
+  desenharSelos($('selos'), c.selos, c.meta);
+  desenharQR($('qr'), c.qr);
+  $('codigo').textContent = id.slice(0, 6).toUpperCase();
+
+  botaoSalvar();
+  $('convidadas').hidden = !c.indicacoes;
+  $('convidadas').textContent = c.indicacoes === 1 ? 'Você já ganhou 1 selo com convites.' : 'Você já ganhou ' + c.indicacoes + ' selos com convites.';
+  $('convidar').href = 'https://wa.me/?text=' + encodeURIComponent('Oi! Faço meus tratamentos na ' + CONFIG.nome +
+    ' e lembrei de você. Crie seu cartão fidelidade: a cada ' + c.meta + ' sessões você ganha ' + c.premio + '. ' + c.convite);
+  $('copiar').onclick = function () { copiar(c.convite); };
+  $('regra').hidden = true;
+  mostrar('cartao');
+}
+
+function botaoSalvar(pronto) {
+  var salvo = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var dentroDeApp = /Instagram|FBAN|FBAV/.test(ua);
+  $('salvar').hidden = salvo;
+  $('abrirFora').hidden = !dentroDeApp;
+  $('adicionar').hidden = !convite || dentroDeApp;
+  $('passos').hidden = !!convite || dentroDeApp || !!pronto;
+  if (pronto) $('textoSalvar').textContent = 'Pronto! O cartão está na tela do seu celular, no ícone Sara Lima.';
+  $('passos').innerHTML = (iphone
+    ? ['Toque em <b>Compartilhar</b> (o quadrado com a seta para cima). Se não aparecer, toque antes nos três pontinhos.', 'Escolha <b>Adicionar à Tela de Início</b>.', 'Toque em <b>Adicionar</b>.']
+    : ['Toque nos <b>três pontinhos</b> do navegador.', 'Escolha <b>Adicionar à tela inicial</b>.', 'Toque em <b>Adicionar</b> ou <b>Instalar</b>.']
+  ).map(function (t) { return '<li>' + t + '</li>'; }).join('');
+}
+$('adicionar').onclick = async function () {
+  var c = convite;
+  if (!c) return;
+  convite = null;
+  c.prompt();
+  await c.userChoice;
+  botaoSalvar();
+};
+
+async function copiar(texto) {
+  var ok = false;
+  try { await navigator.clipboard.writeText(texto); ok = true; }
+  catch (e) {
+    var t = document.createElement('textarea');
+    t.value = texto; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    t.remove();
+  }
+  $('copiar').textContent = ok ? 'Link copiado' : 'Não deu para copiar. Use o WhatsApp.';
+  setTimeout(function () { $('copiar').textContent = 'Copiar meu link'; }, 2500);
+}
+
+async function carregar() {
+  if (!id) { $('regra').hidden = false; return mostrar('cadastro'); }
+  mostrar('carregando');
+  try {
+    abrir((await api({ acao: 'cartao', id: id })).cartao);
+  } catch (e) {
+    if (e.codigo === 'nao_achou') {
+      guardar('fidelidade_id', null);
+      id = '';
+      lembrarEndereco('');
+      $('regra').hidden = false;
+      return mostrar('cadastro');
+    }
+    $('textoFalha').textContent = e.message;
+    mostrar('falha');
+  }
+}
+
+$('form').addEventListener('submit', async function (ev) {
+  ev.preventDefault();
+  $('criar').disabled = true;
+  $('criar').textContent = 'Criando…';
+  $('erroCadastro').textContent = '';
+  try {
+    abrir((await api({ acao: 'cadastrar', nome: $('nome').value, whatsapp: $('whatsapp').value, convite: INICIO.i || '' })).cartao);
+  } catch (e) {
+    $('erroCadastro').textContent = e.message;
+  }
+  $('criar').disabled = false;
+  $('criar').textContent = 'Criar meu cartão';
+});
+
+$('tentar').onclick = carregar;
+$('convidada').hidden = !INICIO.i;
+document.querySelectorAll('[data-meta]').forEach(function (e) { e.textContent = CONFIG.meta; });
+document.querySelectorAll('[data-premio]').forEach(function (e) { e.textContent = CONFIG.premio; });
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && !$('cartao').hidden) {
+    api({ acao: 'cartao', id: id }).then(function (r) { abrir(r.cartao); }).catch(function () {});
+  }
+});
+carregar();
+</script>
+</body>
+</html>
