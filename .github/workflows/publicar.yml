@@ -1,0 +1,44 @@
+name: Publicar
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar a pasta do site
+        run: |
+          mkdir -p _site/vendor
+          cp *.html *.css *.js _site/
+          curl -fsSL -o _site/vendor/qrcode.js https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js
+          curl -fsSL -o _site/vendor/jsQR.js https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js
+          curl -fsSL -o logo.png https://saralimaestetica.com.br/assets/images/logo.png
+          command -v convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
+          icone() {
+            convert logo.png -crop 268x322+136+3 +repage -resize "$2x$2" -background '#f5ece3' -gravity center -extent "$1x$1" -alpha remove -alpha off "_site/$3"
+          }
+          icone 512 389 icone-512.png
+          icone 192 146 icone-192.png
+          icone 180 137 icone-180.png
+          icone 512 297 icone-mascara.png
+          manifesto() {
+            jq -n --arg u "$2" --arg n "$3" --arg c "$4" '{id: $u, start_url: $u, scope: $u, name: $n, short_name: $c, lang: "pt-BR", display: "standalone", background_color: "#3a2a1d", theme_color: "#3a2a1d", icons: [{src: "icone-192.png", sizes: "192x192", type: "image/png"}, {src: "icone-512.png", sizes: "512x512", type: "image/png"}, {src: "icone-mascara.png", sizes: "512x512", type: "image/png", purpose: "maskable"}]}' > "_site/$1"
+          }
+          manifesto cartao.webmanifest ./ 'Cartão Sara Lima Estética' 'Sara Lima'
+          manifesto painel.webmanifest ./painel.html 'Painel de selos Sara Lima' 'Painel Sara'
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: pagina
+        uses: actions/deploy-pages@v4
